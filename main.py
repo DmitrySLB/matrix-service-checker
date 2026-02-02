@@ -91,9 +91,9 @@ class ServerFrame:
         self.ButtonsControlList.append(self.RestartButton)
         self.StopButton = tk.Button(master=self.ServiceFrame, text='Stop', width=self.ButtonWidth, command=lambda : self.server_command('stop_server'))
         self.ButtonsControlList.append(self.StopButton)
-        self.GetServiceButton = tk.Button(master=self.ServiceFrame, text='Get config', width=self.ButtonWidth)
+        self.GetServiceButton = tk.Button(master=self.ServiceFrame, text='Get config', width=self.ButtonWidth, command=lambda : self.server_command('get_server'))
         self.ButtonsControlList.append(self.GetServiceButton)
-        self.PutServiceButton = tk.Button(master=self.ServiceFrame, text='Put config', width=self.ButtonWidth)
+        self.PutServiceButton = tk.Button(master=self.ServiceFrame, text='Send config', width=self.ButtonWidth)
         self.ButtonsControlList.append(self.PutServiceButton)
         #Отрисовка
         self.CurrentRow = 0
@@ -179,6 +179,31 @@ class ServerFrame:
             threading.Thread(target=self.restart_service, daemon=True).start()
         elif command == 'stop_server':
             threading.Thread(target=self.stop_service, daemon=True).start()
+        elif command == 'get_server':
+            threading.Thread(target=self.get_server, daemon=True).start()
+
+    def get_server(self):
+        self.change_buttons_state('disabled')
+        self.update_txt_area(f'Getting server catalog.')
+        if self.SessionSSHServer.ConnectedState:
+            current_datetime = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+            service_filename = f'matrix_data.tar.gz'
+            synapse_folder = '/usr/share/tonika/matrix-service/'
+            if 'd2_matrix_data' in self.SessionSSHServer.send_command(f'ls {synapse_folder}', True) :
+                self.update_txt_area(f'Compressing.')
+                service_folder = f'/usr/share/tonika/matrix-service/d2_matrix_data'
+                command = f"cd {service_folder} && tar -czvf /home/{self.SessionSSHServer.username}/{service_filename} ./"
+                self.SessionSSHServer.send_command(f'bash -c \"{command}\"', True)
+                self.SessionSSHServer.connect_sftp()
+                dest_dir = f'./{self.ServerLogPrefix}_{self.SessionSSHServer.ServerHostname}/'
+                self.SessionSSHServer.receive_sftp(f'/home/{self.SessionSSHServer.username}/{service_filename}',dest_dir)
+                self.SessionSSHServer.close_sftp()
+                self.SessionSSHServer.send_command(f'rm /home/{self.SessionSSHServer.username}/{service_filename}', True)
+                self.update_txt_area(f'Getting server catalog. Done')
+                #os.startfile('.\\')
+        else:
+            self.update_txt_area(f"Not connected")
+        self.change_buttons_state('normal')
 
     def restart_service(self):
         self.change_buttons_state('disabled')
