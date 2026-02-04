@@ -1,41 +1,26 @@
-
-from copy import deepcopy
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 import os
 import sys
-import base64
 from tkinter.filedialog import askopenfile, askopenfilename,askopenfilenames
-from tkinter.messagebox import askyesno, showinfo, showwarning, showerror
-from tkinter import simpledialog, messagebox, PhotoImage
-import requests
 import threading
-import urllib.parse
 import tkinter as tk
 from datetime import datetime
 import paramiko
 import time
-import yaml
 import json
-from tkinter import scrolledtext, StringVar, IntVar, Variable, BooleanVar, Image
 from tkinter import ttk
 from paramiko.channel import Channel
 
 class ServiceMatrixComplex:
-    def __init__(self, matrix_number):
-        self.ServiceMatrixNumber = matrix_number
-        self.ServiceMatrixName = ''
-        self.AddrServer = ''
-        self.UserSSH = ''
-        self.PassSSH = ''
-        self.AutoConnect = False
-
+    def __init__(self, parameters : list):
+        self.ComplexSettings = parameters
         self.ServerNotebook = ttk.Notebook(master=window)
         self.ServerNotebook.pack()
-        self.ServerNotebook.add(ServerFrame(self,0,'Main',self.AddrServer,self.UserSSH,self.PassSSH).LabelFrame,text='Main')
-        self.ServerNotebook.add(ServerFrame(self,1,'Backup', self.AddrServer, self.UserSSH, self.PassSSH).LabelFrame,text='Backup')
+        self.ServersList = []
+
+        for index,params in enumerate(self.ComplexSettings):
+            new_tab = ServerFrame(self,index,params['Name'],params['Address'],params['UserSSH'],'',params['BackupTimer'])
+            self.ServersList.append(new_tab)
+            self.ServerNotebook.add(new_tab.LabelFrame,text=params['Name'], image=new_tab.RedStatus, compound='left')
 
     def create_rect_image(self,new_color="green", size_x=8,size_y=8):
         image = tk.PhotoImage(width=size_x, height=size_y)
@@ -45,7 +30,7 @@ class ServiceMatrixComplex:
         return image
 
 class ServerFrame:
-    def __init__(self, parent, current_tab, tab_name, addr_server, user_ssh, pass_ssh):
+    def __init__(self, parent, current_tab, tab_name, addr_server, user_ssh, pass_ssh, bkp_timer):
         self.Parent = parent
         self.NotebookTab = current_tab
         self.NotebookName = tab_name
@@ -53,48 +38,61 @@ class ServerFrame:
         self.AddrServer = addr_server
         self.UserSSH = user_ssh
         self.PassSSH = pass_ssh
-        self.ButtonWidth = 15
+        self.ButtonWidth = 14
         self.ButtonPadX = 2
         self.ButtonPadY = 1
         self.ButtonsControlList = []
+        self.ServiceStatus = False
+        self.BackupTimer = bkp_timer
 
         self.ThreadServerChecker = None
         self.BackgroundCheckerRunning = False
         self.BackgroundWorkerEvent = threading.Event()
 
-        self.GreenStatus = self.Parent.create_rect_image('green',3,10)
-        self.OrangeStatus = self.Parent.create_rect_image('orange', 3,10)
-        self.RedStatus = self.Parent.create_rect_image('red', 3,10)
+        self.ThreadAutoBackup = None
+        self.AutoBackupRunning = False
+        self.AutoBackupEvent = threading.Event()
+
+        self.GreenStatus = self.Parent.create_rect_image('green',10,10)
+        self.OrangeStatus = self.Parent.create_rect_image('orange', 10,10)
+        self.RedStatus = self.Parent.create_rect_image('red', 10,10)
 
         self.SessionSSHServer = SSH(self.ServerLogPrefix, self, self.AddrServer, 22, False, '', 22, '', '',
                                     self.UserSSH, self.PassSSH)
         self.SessionSSHStatus = SSH(self.ServerLogPrefix, self, self.AddrServer, 22, False, '', 22, '', '',
                                     self.UserSSH, self.PassSSH)
-        self.LabelFrame = tk.LabelFrame(master=parent.ServerNotebook, text=f'Service {self.NotebookName}',labelanchor='n')
+        self.LabelFrame = tk.LabelFrame(master=parent.ServerNotebook, text=f'matrix-service {self.NotebookName}',labelanchor='n')
         self.ConnectFrame = tk.LabelFrame(master=self.LabelFrame, text=f'Connection')
         self.UserNameLabel = tk.Label(master=self.ConnectFrame, text="Username: ", anchor='e',width=10)
         self.UserNameEntry = tk.Entry(master=self.ConnectFrame, state="normal")
         self.UserNameEntry.delete(0, tk.END)
-        self.UserNameEntry.insert(0, "synapse")
+        self.UserNameEntry.insert(0, self.UserSSH)
         self.PasswordLabel = tk.Label(master=self.ConnectFrame, text="Password: ", anchor='e')
         self.PasswordEntry = tk.Entry(master=self.ConnectFrame, state="normal", show='*')
         self.PasswordEntry.delete(0, tk.END)
-        self.PasswordEntry.insert(0, "synapse")
+        self.PasswordEntry.insert(0, self.PassSSH)
         self.IpAddressLabel = tk.Label(master=self.ConnectFrame, text="IP: ", anchor='e',width=10)
         self.IpAddressEntry = tk.Entry(master=self.ConnectFrame, state="normal")
         self.IpAddressEntry.delete(0, tk.END)
-        self.IpAddressEntry.insert(0, "10.32.58.10")
+        self.IpAddressEntry.insert(0, self.AddrServer)
         self.ConnectButton = tk.Button(master=self.ConnectFrame, text='Connect', width=self.ButtonWidth, command=lambda : self.server_command('connect'))
         self.ServiceFrame = tk.LabelFrame(master=self.LabelFrame, text=f'Service')
-        self.ServiceStatusLabel = tk.Label(master=self.ServiceFrame, text="")
         self.RestartButton = tk.Button(master=self.ServiceFrame, text='Restart', width=self.ButtonWidth, command=lambda : self.server_command('restart_server'))
         self.ButtonsControlList.append(self.RestartButton)
         self.StopButton = tk.Button(master=self.ServiceFrame, text='Stop', width=self.ButtonWidth, command=lambda : self.server_command('stop_server'))
         self.ButtonsControlList.append(self.StopButton)
         self.GetServiceButton = tk.Button(master=self.ServiceFrame, text='Get config', width=self.ButtonWidth, command=lambda : self.server_command('get_server'))
         self.ButtonsControlList.append(self.GetServiceButton)
-        self.PutServiceButton = tk.Button(master=self.ServiceFrame, text='Send config', width=self.ButtonWidth)
+        self.PutServiceButton = tk.Button(master=self.ServiceFrame, text='Send config', width=self.ButtonWidth, command=self.btn_load_storage_clicked)
         self.ButtonsControlList.append(self.PutServiceButton)
+        self.OpenFolderButton = tk.Button(master=self.ServiceFrame, text='Open folder', width=self.ButtonWidth, command=self.open_current_folder)
+        self.ButtonsControlList.append(self.OpenFolderButton)
+        self.StateAutoBackup = tk.BooleanVar(master=self.ServiceFrame)
+        self.StateAutoBackup.set(False)
+        self.ChkAutoBackup = tk.Checkbutton(master=self.ServiceFrame, text="AutoBackup",
+                                                  variable=self.StateAutoBackup,command=self.chk_autobackup_clicked)
+        self.ButtonsControlList.append(self.ChkAutoBackup)
+
         #Отрисовка
         self.CurrentRow = 0
 
@@ -110,17 +108,21 @@ class ServerFrame:
 
         self.CurrentRow += 1
         self.ServiceFrame.grid(row=self.CurrentRow, column=0, columnspan=4, sticky='ew')
-        self.RestartButton.grid(row=0, column=0, sticky='ew')
-        self.StopButton.grid(row=0, column=1, sticky='ew')
-        self.GetServiceButton.grid(row=0, column=2, sticky='ew')
-        self.PutServiceButton.grid(row=0, column=3, sticky='ew')
-        self.ServiceStatusLabel.grid(row=1, column=0, sticky='w')
+        self.RestartButton.grid(row=0, column=0, padx=self.ButtonPadX, pady=self.ButtonPadY, sticky='ew')
+        self.StopButton.grid(row=0, column=1, padx=self.ButtonPadX, pady=self.ButtonPadY, sticky='ew')
+        self.GetServiceButton.grid(row=0, column=2, padx=self.ButtonPadX, pady=self.ButtonPadY, sticky='ew')
+        self.PutServiceButton.grid(row=0, column=3, padx=self.ButtonPadX, pady=self.ButtonPadY, sticky='ew')
+        self.OpenFolderButton.grid(row=1, column=2, padx=self.ButtonPadX, pady=self.ButtonPadY, sticky='ew')
+        self.ChkAutoBackup.grid(row=1, column=3, padx=self.ButtonPadX, pady=self.ButtonPadY, sticky='ew')
+
+        self.change_buttons_state('disabled')
 
     def _background_checker(self):
         while not self.BackgroundWorkerEvent.is_set():
             self.SessionSSHServer.check_connected()
             if self.SessionSSHServer.ConnectedState is not None:
                 if self.SessionSSHServer.ConnectedState:
+                    self.change_buttons_state('normal')
                     self.ReconnectCount = 0
                     state = self.SessionSSHStatus.check_connected()
                     state = state if state is not None else False
@@ -131,10 +133,13 @@ class ServerFrame:
                     if state:
                         try:
                             state = self.SessionSSHStatus.send_command(f'systemctl is-active tonika-matrix-service').strip()
-                            self.ServiceStatusLabel['text'] = state
+                            self.LabelFrame['text'] = f'matrix-service {self.NotebookName} ({state})'
                             if state == 'active':
                                 self.Parent.ServerNotebook.tab(self.NotebookTab, image=self.GreenStatus,compound='left')
                                 self.ServiceStatus = True
+                            elif state == 'activating' or state == 'deactivating':
+                                self.Parent.ServerNotebook.tab(self.NotebookTab, image=self.OrangeStatus,compound='left')
+                                self.ServiceStatus = False
                             else:
                                 self.Parent.ServerNotebook.tab(self.NotebookTab, image=self.RedStatus, compound='left')
                                 self.ServiceStatus = False
@@ -145,15 +150,11 @@ class ServerFrame:
                         self.Parent.ServerNotebook.tab(self.NotebookTab, image=self.RedStatus,compound='left')
                         self.ServiceStatus = False
                 else:
-                    if self.Parent.AutoConnect:
-                        self.ReconnectCount += 1
-                        if self.ReconnectCount > 10:
-                            self.server_command('connect')
-                            self.ReconnectCount = 0
                     if self.SessionSSHStatus.check_connected():
                         self.SessionSSHStatus.close()
                     self.Parent.ServerNotebook.tab(self.NotebookTab, image=self.RedStatus, compound='left')
                     self.ServiceStatus = False
+                    self.change_buttons_state('disabled')
                     self.stop_background_worker()
                     break
             time.sleep(3)
@@ -172,6 +173,27 @@ class ServerFrame:
                 self.BackgroundWorkerEvent.set()
                 self.ThreadServerChecker.join(timeout=5)
 
+    def _background_autobackup(self):
+        while not self.AutoBackupEvent.is_set():
+            if self.SessionSSHServer.ConnectedState is not None:
+                if self.SessionSSHServer.ConnectedState:
+                    self.server_command('get_server')
+            time.sleep(self.BackupTimer)
+
+    def start_autobackup(self):
+        if not self.AutoBackupRunning:
+            self.AutoBackupRunning = True
+            self.ThreadAutoBackup = threading.Thread(target=self._background_autobackup, daemon=True)
+            self.AutoBackupEvent.clear()
+            self.ThreadAutoBackup.start()
+
+    def stop_autobackup(self):
+        if self.AutoBackupRunning:
+            self.AutoBackupRunning = False
+            if self.ThreadAutoBackup is not None:
+                self.AutoBackupEvent.set()
+                self.ThreadAutoBackup.join(timeout=1)
+
     def server_command(self,command,**kwargs):
         if command == 'connect':
             threading.Thread(target=self.connect_ssh,daemon=True).start()
@@ -181,28 +203,67 @@ class ServerFrame:
             threading.Thread(target=self.stop_service, daemon=True).start()
         elif command == 'get_server':
             threading.Thread(target=self.get_server, daemon=True).start()
+        elif command == 'update_matrix_data':
+            threading.Thread(target=self.update_matrix_data, kwargs=kwargs, daemon=True).start()
+
+    def update_matrix_data(self,**kwargs):
+        self.change_buttons_state('disabled')
+        matrix_data_file = kwargs.get('matrix_data_file', '')
+        if self.SessionSSHServer.ConnectedState:
+            if matrix_data_file != '':
+                service_cat = self.SessionSSHServer.send_command(f'ls /usr/share/tonika/matrix-service', True).splitlines()
+                if 'd2_matrix_data' in service_cat:
+                    cat = '/usr/share/tonika/matrix-service/d2_matrix_data/'
+                    self.SessionSSHServer.connect_sftp()
+                    self.SessionSSHServer.send_sftp(matrix_data_file)
+                    self.SessionSSHServer.close_sftp()
+                    command = f"cd {cat} ; rm -r * ; tar -zxf /home/{self.SessionSSHServer.username}/{os.path.basename(matrix_data_file)}"
+                    self.SessionSSHServer.send_command(f'bash -c "{command}"', True)
+                    self.SessionSSHServer.send_command(f'rm /home/{self.SessionSSHServer.username}/{os.path.basename(matrix_data_file)}', True)
+        self.change_buttons_state('normal')
+
+    def chk_autobackup_clicked(self):
+        if self.StateAutoBackup.get():
+            self.start_autobackup()
+        else:
+            threading.Thread(target=self.stop_autobackup, daemon=True).start()
+
+
+    def btn_load_storage_clicked(self):
+        file_path = (str(askopenfilename(filetypes=[("Matrix data archive", "matrix_data*.tar.gz")])))
+        file_path = '' if file_path is None else file_path
+        if file_path == "()":
+            file_path = ""
+        if 'matrix_data' in file_path and 'tar.gz' in file_path:
+            self.server_command('update_matrix_data',matrix_data_file=file_path)
+
+
+    def open_current_folder(self):
+        if getattr(sys, 'frozen', False):
+            path = os.path.dirname(sys.executable)
+        else:
+            path = os.path.dirname(os.path.abspath(__file__))
+        folder = f'{path}/{self.NotebookName}'
+        if not os.path.exists(folder):
+            os.makedirs(folder, exist_ok=True)
+        os.startfile(folder)
 
     def get_server(self):
         self.change_buttons_state('disabled')
-        self.update_txt_area(f'Getting server catalog.')
         if self.SessionSSHServer.ConnectedState:
             current_datetime = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-            service_filename = f'matrix_data.tar.gz'
+            service_filename = f'matrix_data_{current_datetime}.tar.gz'
             synapse_folder = '/usr/share/tonika/matrix-service/'
             if 'd2_matrix_data' in self.SessionSSHServer.send_command(f'ls {synapse_folder}', True) :
                 self.update_txt_area(f'Compressing.')
                 service_folder = f'/usr/share/tonika/matrix-service/d2_matrix_data'
-                command = f"cd {service_folder} && tar -czvf /home/{self.SessionSSHServer.username}/{service_filename} ./"
+                command = f"cd {service_folder} ; tar -czvf /home/{self.SessionSSHServer.username}/{service_filename} ./"
                 self.SessionSSHServer.send_command(f'bash -c \"{command}\"', True)
                 self.SessionSSHServer.connect_sftp()
-                dest_dir = f'./{self.ServerLogPrefix}_{self.SessionSSHServer.ServerHostname}/'
+                dest_dir = f'./{self.NotebookName}/'
                 self.SessionSSHServer.receive_sftp(f'/home/{self.SessionSSHServer.username}/{service_filename}',dest_dir)
                 self.SessionSSHServer.close_sftp()
                 self.SessionSSHServer.send_command(f'rm /home/{self.SessionSSHServer.username}/{service_filename}', True)
-                self.update_txt_area(f'Getting server catalog. Done')
-                #os.startfile('.\\')
-        else:
-            self.update_txt_area(f"Not connected")
         self.change_buttons_state('normal')
 
     def restart_service(self):
@@ -462,56 +523,62 @@ class SSH:
         self.sftpTransport.close()
         self.parent.update_txt_area(f"Closed sFTP")
 
-class Tooltip:
-    def __init__(self, widget, text):
-        self.widget = widget
-        self.text = text
-        self.tooltip = None
-        self.widget.bind("<Enter>", self.show)
-        self.widget.bind("<Leave>", self.hide)
+def read_settings_json(name):
+    try:
+        with open(name, 'r', encoding='utf-8') as f:
+            params = json.load(f)
+    except Exception as exc:
+        return
+    else:
+        return params
+    finally:
+        f.close()
 
-    def show(self, event=None):
-        x, y, _, _ = self.widget.bbox("insert")
-        x += self.widget.winfo_rootx() + 25
-        y += self.widget.winfo_rooty() + 25
+def write_settings_json():
+    global Parameters
+    global filename
+    try:
+        with open(filename, 'w') as f:
+            json.dump(Parameters, f, indent=4)
+    except Exception as exc:
+        pass
+    finally:
+        f.close()
 
-        self.tooltip = tk.Toplevel(self.widget)
-        self.tooltip.wm_overrideredirect(True)
-        self.tooltip.wm_geometry(f"+{x}+{y}")
-
-        label = ttk.Label(self.tooltip, text=self.text, background="#ffffe0", relief="solid", borderwidth=1)
-        label.pack()
-
-    def hide(self, event=None):
-        if self.tooltip:
-            self.tooltip.destroy()
-            self.tooltip = None
-
-    def destroy(self):
-        try:
-            self.widget.unbind("<Enter>")
-            self.widget.unbind("<Leave>")
-            if self.tooltip:
-                try:
-                    self.tooltip.destroy()
-                except:
-                    ...
-        except:
-            ...
-
-    def __del__(self):
-        self.destroy()
+def destroy_windows(cplx):
+    global Parameters
+    new_list = []
+    for server in cplx.ServersList:
+        dict = {}
+        dict['Name'] = server.NotebookName
+        dict['BackupTimer'] = server.BackupTimer
+        dict['Address'] = server.IpAddressEntry.get()
+        dict['UserSSH'] = server.UserNameEntry.get()
+        new_list.append(dict)
+        del dict
+    Parameters = new_list
+    write_settings_json()
+    window.destroy()
 
 window = tk.Tk()
 style = ttk.Style()
-window.title("Matrix checker 02.02.2026")
+window.title("Matrix-service checker 04.02.2026")
 window.resizable(False,False)
 default_font = ("Tahoma", 11)
 window.option_add('*font',default_font)
 style.configure(".", font=default_font)
 
-Complex = ServiceMatrixComplex(0)
+Parameters = [{'Name':'main','Address':'10.17.70.13','UserSSH':'administrator','BackupTimer':3600},
+              {'Name':'backup','Address':'10.17.70.12','UserSSH':'administrator','BackupTimer':3600}
+              ]
+filename = os.path.join(os.getcwd(), 'MainSettings.json')
+if not os.path.exists(filename):
+    write_settings_json()
+else:
+    Parameters = read_settings_json(filename)
 
-window.protocol("WM_DELETE_WINDOW",lambda: window.destroy())
+Complex = ServiceMatrixComplex(Parameters)
+
+window.protocol("WM_DELETE_WINDOW",lambda: destroy_windows(Complex))
 
 window.mainloop()
