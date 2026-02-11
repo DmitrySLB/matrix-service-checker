@@ -20,7 +20,7 @@ class ServiceMatrixComplex:
         for index,params in enumerate(self.ComplexSettings):
             new_tab = ServerFrame(self,index,params['Name'],params['Address'],params['UserSSH'],'',params['BackupTimer'])
             self.ServersList.append(new_tab)
-            self.ServerNotebook.add(new_tab.LabelFrame,text=params['Name'], image=new_tab.RedStatus, compound='left')
+            self.ServerNotebook.add(new_tab.LabelFrame,text=params['Name'], image=new_tab.GrayStatus, compound='left')
 
     def create_rect_image(self,new_color="green", size_x=8,size_y=8):
         image = tk.PhotoImage(width=size_x, height=size_y)
@@ -38,7 +38,7 @@ class ServerFrame:
         self.AddrServer = addr_server
         self.UserSSH = user_ssh
         self.PassSSH = pass_ssh
-        self.ButtonWidth = 14
+        self.ButtonWidth = 16
         self.ButtonPadX = 2
         self.ButtonPadY = 1
         self.ButtonsControlList = []
@@ -56,40 +56,41 @@ class ServerFrame:
         self.GreenStatus = self.Parent.create_rect_image('green',10,10)
         self.OrangeStatus = self.Parent.create_rect_image('orange', 10,10)
         self.RedStatus = self.Parent.create_rect_image('red', 10,10)
+        self.GrayStatus = self.Parent.create_rect_image('gray', 10, 10)
 
         self.SessionSSHServer = SSH(self.ServerLogPrefix, self, self.AddrServer, 22, False, '', 22, '', '',
                                     self.UserSSH, self.PassSSH)
         self.SessionSSHStatus = SSH(self.ServerLogPrefix, self, self.AddrServer, 22, False, '', 22, '', '',
                                     self.UserSSH, self.PassSSH)
-        self.LabelFrame = tk.LabelFrame(master=parent.ServerNotebook, text=f'matrix-service {self.NotebookName}',labelanchor='n')
-        self.ConnectFrame = tk.LabelFrame(master=self.LabelFrame, text=f'Connection')
-        self.UserNameLabel = tk.Label(master=self.ConnectFrame, text="Username: ", anchor='e',width=10)
+        self.LabelFrame = tk.LabelFrame(master=parent.ServerNotebook, text=f'Сервис матрицы {self.NotebookName}',labelanchor='n')
+        self.ConnectFrame = tk.LabelFrame(master=self.LabelFrame, text=f'Подключение')
+        self.UserNameLabel = tk.Label(master=self.ConnectFrame, text="Пользователь: ", anchor='e',width=14)
         self.UserNameEntry = tk.Entry(master=self.ConnectFrame, state="normal")
         self.UserNameEntry.delete(0, tk.END)
         self.UserNameEntry.insert(0, self.UserSSH)
-        self.PasswordLabel = tk.Label(master=self.ConnectFrame, text="Password: ", anchor='e')
+        self.PasswordLabel = tk.Label(master=self.ConnectFrame, text="Пароль: ", anchor='e')
         self.PasswordEntry = tk.Entry(master=self.ConnectFrame, state="normal", show='*')
         self.PasswordEntry.delete(0, tk.END)
         self.PasswordEntry.insert(0, self.PassSSH)
-        self.IpAddressLabel = tk.Label(master=self.ConnectFrame, text="IP: ", anchor='e',width=10)
+        self.IpAddressLabel = tk.Label(master=self.ConnectFrame, text="IP адрес: ", anchor='e',width=14)
         self.IpAddressEntry = tk.Entry(master=self.ConnectFrame, state="normal")
         self.IpAddressEntry.delete(0, tk.END)
         self.IpAddressEntry.insert(0, self.AddrServer)
-        self.ConnectButton = tk.Button(master=self.ConnectFrame, text='Connect', width=self.ButtonWidth, command=lambda : self.server_command('connect'))
-        self.ServiceFrame = tk.LabelFrame(master=self.LabelFrame, text=f'Service')
-        self.RestartButton = tk.Button(master=self.ServiceFrame, text='Restart', width=self.ButtonWidth, command=lambda : self.server_command('restart_server'))
+        self.ConnectButton = tk.Button(master=self.ConnectFrame, text='Подключиться', width=self.ButtonWidth, command=lambda : self.server_command('connect'))
+        self.ServiceFrame = tk.LabelFrame(master=self.LabelFrame, text=f'Управление службой')
+        self.RestartButton = tk.Button(master=self.ServiceFrame, text='Запустить', width=self.ButtonWidth, command=lambda : self.server_command('restart_server'))
         self.ButtonsControlList.append(self.RestartButton)
-        self.StopButton = tk.Button(master=self.ServiceFrame, text='Stop', width=self.ButtonWidth, command=lambda : self.server_command('stop_server'))
+        self.StopButton = tk.Button(master=self.ServiceFrame, text='Остановить', width=self.ButtonWidth, command=lambda : self.server_command('stop_server'))
         self.ButtonsControlList.append(self.StopButton)
-        self.GetServiceButton = tk.Button(master=self.ServiceFrame, text='Get config', width=self.ButtonWidth, command=lambda : self.server_command('get_server'))
+        self.GetServiceButton = tk.Button(master=self.ServiceFrame, text='Скачать\nконфигурацию', width=self.ButtonWidth, command=lambda : self.server_command('get_server'))
         self.ButtonsControlList.append(self.GetServiceButton)
-        self.PutServiceButton = tk.Button(master=self.ServiceFrame, text='Send config', width=self.ButtonWidth, command=self.btn_load_storage_clicked)
+        self.PutServiceButton = tk.Button(master=self.ServiceFrame, text='Обновить\nконфигурацию', width=self.ButtonWidth, command=self.btn_load_storage_clicked)
         self.ButtonsControlList.append(self.PutServiceButton)
-        self.OpenFolderButton = tk.Button(master=self.ServiceFrame, text='Open folder', width=self.ButtonWidth, command=self.open_current_folder)
+        self.OpenFolderButton = tk.Button(master=self.ServiceFrame, text='Открыть каталог\nконфигураций', width=self.ButtonWidth, command=self.open_current_folder)
         self.ButtonsControlList.append(self.OpenFolderButton)
         self.StateAutoBackup = tk.BooleanVar(master=self.ServiceFrame)
         self.StateAutoBackup.set(False)
-        self.ChkAutoBackup = tk.Checkbutton(master=self.ServiceFrame, text="AutoBackup",
+        self.ChkAutoBackup = tk.Checkbutton(master=self.ServiceFrame, text="Автобэкап",
                                                   variable=self.StateAutoBackup,command=self.chk_autobackup_clicked)
         self.ButtonsControlList.append(self.ChkAutoBackup)
 
@@ -104,15 +105,15 @@ class ServerFrame:
         self.IpAddressEntry.grid(row=0, column=3, sticky='ew')
         self.PasswordLabel.grid(row=1, column=0, sticky='ew')
         self.PasswordEntry.grid(row=1, column=1, sticky='ew')
-        self.ConnectButton.grid(row=1, column=3, sticky='ew')
+        self.ConnectButton.grid(row=1, column=3, padx=self.ButtonPadX, pady=self.ButtonPadY, sticky='ew')
 
         self.CurrentRow += 1
         self.ServiceFrame.grid(row=self.CurrentRow, column=0, columnspan=4, sticky='ew')
-        self.RestartButton.grid(row=0, column=0, padx=self.ButtonPadX, pady=self.ButtonPadY, sticky='ew')
-        self.StopButton.grid(row=0, column=1, padx=self.ButtonPadX, pady=self.ButtonPadY, sticky='ew')
-        self.GetServiceButton.grid(row=0, column=2, padx=self.ButtonPadX, pady=self.ButtonPadY, sticky='ew')
-        self.PutServiceButton.grid(row=0, column=3, padx=self.ButtonPadX, pady=self.ButtonPadY, sticky='ew')
-        self.OpenFolderButton.grid(row=1, column=2, padx=self.ButtonPadX, pady=self.ButtonPadY, sticky='ew')
+        self.RestartButton.grid(row=0, column=0, padx=self.ButtonPadX, pady=self.ButtonPadY, sticky='ewns')
+        self.StopButton.grid(row=0, column=1, padx=self.ButtonPadX, pady=self.ButtonPadY, sticky='ewns')
+        self.GetServiceButton.grid(row=0, column=2, padx=self.ButtonPadX, pady=self.ButtonPadY, sticky='ewns')
+        self.PutServiceButton.grid(row=0, column=3, padx=self.ButtonPadX, pady=self.ButtonPadY, sticky='ewns')
+        self.OpenFolderButton.grid(row=1, column=2, padx=self.ButtonPadX, pady=self.ButtonPadY, sticky='ewns')
         self.ChkAutoBackup.grid(row=1, column=3, padx=self.ButtonPadX, pady=self.ButtonPadY, sticky='ew')
 
         self.change_buttons_state('disabled')
@@ -123,6 +124,7 @@ class ServerFrame:
             if self.SessionSSHServer.ConnectedState is not None:
                 if self.SessionSSHServer.ConnectedState:
                     self.change_buttons_state('normal')
+                    self.widget_connection_state(True)
                     self.ReconnectCount = 0
                     state = self.SessionSSHStatus.check_connected()
                     state = state if state is not None else False
@@ -133,7 +135,7 @@ class ServerFrame:
                     if state:
                         try:
                             state = self.SessionSSHStatus.send_command(f'systemctl is-active tonika-matrix-service').strip()
-                            self.LabelFrame['text'] = f'matrix-service {self.NotebookName} ({state})'
+                            self.LabelFrame['text'] = f'Сервис матрицы {self.NotebookName} ({state})'
                             if state == 'active':
                                 self.Parent.ServerNotebook.tab(self.NotebookTab, image=self.GreenStatus,compound='left')
                                 self.ServiceStatus = True
@@ -144,17 +146,21 @@ class ServerFrame:
                                 self.Parent.ServerNotebook.tab(self.NotebookTab, image=self.RedStatus, compound='left')
                                 self.ServiceStatus = False
                         except Exception as exc:
-                            self.Parent.ServerNotebook.tab(self.NotebookTab, image=self.RedStatus,compound='left')
+                            self.Parent.ServerNotebook.tab(self.NotebookTab, image=self.GrayStatus,compound='left')
+                            self.LabelFrame['text'] = f'Сервис матрицы {self.NotebookName}'
                             self.ServiceStatus = False
                     else:
-                        self.Parent.ServerNotebook.tab(self.NotebookTab, image=self.RedStatus,compound='left')
+                        self.Parent.ServerNotebook.tab(self.NotebookTab, image=self.GrayStatus,compound='left')
+                        self.LabelFrame['text'] = f'Сервис матрицы {self.NotebookName}'
                         self.ServiceStatus = False
                 else:
                     if self.SessionSSHStatus.check_connected():
                         self.SessionSSHStatus.close()
-                    self.Parent.ServerNotebook.tab(self.NotebookTab, image=self.RedStatus, compound='left')
+                    self.Parent.ServerNotebook.tab(self.NotebookTab, image=self.GrayStatus, compound='left')
                     self.ServiceStatus = False
                     self.change_buttons_state('disabled')
+                    self.widget_connection_state(False)
+                    self.LabelFrame['text'] = f'Сервис матрицы {self.NotebookName}'
                     self.stop_background_worker()
                     break
             time.sleep(3)
@@ -269,6 +275,7 @@ class ServerFrame:
     def restart_service(self):
         self.change_buttons_state('disabled')
         if self.SessionSSHServer.ConnectedState:
+            self.SessionSSHServer.send_command(f'systemctl unmask tonika-matrix-service',True)
             self.SessionSSHServer.send_command(f'systemctl restart tonika-matrix-service',True)
         self.change_buttons_state('normal')
 
@@ -286,22 +293,32 @@ class ServerFrame:
         self.SessionSSHStatus.username = self.UserNameEntry.get()
         self.SessionSSHStatus.userpass = self.PasswordEntry.get()
         if not self.SessionSSHServer.check_connected():
+            self.widget_connection_state(True)
+            self.ConnectButton.configure(relief="sunken",text="Подключение...",state='disabled')
             self.SessionSSHServer.connect()
             if self.SessionSSHServer.check_connected():
                 self.change_buttons_state('normal')
                 self.start_background_worker()
-                self.ConnectButton.configure(relief="sunken")
-                self.UserNameEntry['state'] = 'disabled'
-                self.PasswordEntry['state'] = 'disabled'
-                self.IpAddressEntry['state'] = 'disabled'
+                self.widget_connection_state(True)
+            else:
+                self.widget_connection_state(False)
         else:
             self.SessionSSHServer.close()
             self.change_buttons_state('disabled')
             if not self.SessionSSHServer.check_connected():
-                self.ConnectButton.configure(relief="raised")
-                self.UserNameEntry['state'] = 'normal'
-                self.PasswordEntry['state'] = 'normal'
-                self.IpAddressEntry['state'] = 'normal'
+                self.widget_connection_state(False)
+
+    def widget_connection_state(self,new_state):
+        if new_state:
+            self.ConnectButton.configure(relief="sunken",text="Отключиться",state='normal')
+            self.UserNameEntry['state'] = 'disabled'
+            self.PasswordEntry['state'] = 'disabled'
+            self.IpAddressEntry['state'] = 'disabled'
+        else:
+            self.ConnectButton.configure(relief="raised",text="Подключиться",state='normal')
+            self.UserNameEntry['state'] = 'normal'
+            self.PasswordEntry['state'] = 'normal'
+            self.IpAddressEntry['state'] = 'normal'
 
     def change_buttons_state(self,new_state):
         for btn in self.ButtonsControlList:
@@ -562,7 +579,7 @@ def destroy_windows(cplx):
 
 window = tk.Tk()
 style = ttk.Style()
-window.title("Matrix-service checker 04.02.2026")
+window.title("Matrix-service control 11.02.2026")
 window.resizable(False,False)
 default_font = ("Tahoma", 11)
 window.option_add('*font',default_font)
