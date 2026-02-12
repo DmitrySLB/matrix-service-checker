@@ -1,6 +1,7 @@
 import os
 import sys
 from tkinter.filedialog import askopenfile, askopenfilename,askopenfilenames
+from tkinter.messagebox import askyesno, showinfo, showwarning, showerror
 import threading
 import tkinter as tk
 from datetime import datetime
@@ -282,7 +283,8 @@ class ServerFrame:
     def stop_service(self):
         self.change_buttons_state('disabled')
         if self.SessionSSHServer.ConnectedState:
-            self.SessionSSHServer.send_command(f'systemctl stop tonika-matrix-service',True)
+            if askyesno('Остановить сервис матрицы', 'Автоматические и ручные коммутации будут недоступны.\nПродолжить?'):
+                self.SessionSSHServer.send_command(f'systemctl stop tonika-matrix-service',True)
         self.change_buttons_state('normal')
 
     def connect_ssh(self):
@@ -294,7 +296,7 @@ class ServerFrame:
         self.SessionSSHStatus.userpass = self.PasswordEntry.get()
         if not self.SessionSSHServer.check_connected():
             self.widget_connection_state(True)
-            self.ConnectButton.configure(relief="sunken",text="Подключение...",state='disabled')
+            self.ConnectButton.configure(relief="sunken",text="Подключение...",state='disabled',bg="SystemButtonFace")
             self.SessionSSHServer.connect()
             if self.SessionSSHServer.check_connected():
                 self.change_buttons_state('normal')
@@ -310,12 +312,12 @@ class ServerFrame:
 
     def widget_connection_state(self,new_state):
         if new_state:
-            self.ConnectButton.configure(relief="sunken",text="Отключиться",state='normal')
+            self.ConnectButton.configure(relief="sunken",text="Отключиться",state='normal',bg="#7EC47E")
             self.UserNameEntry['state'] = 'disabled'
             self.PasswordEntry['state'] = 'disabled'
             self.IpAddressEntry['state'] = 'disabled'
         else:
-            self.ConnectButton.configure(relief="raised",text="Подключиться",state='normal')
+            self.ConnectButton.configure(relief="raised",text="Подключиться",state='normal',bg="SystemButtonFace")
             self.UserNameEntry['state'] = 'normal'
             self.PasswordEntry['state'] = 'normal'
             self.IpAddressEntry['state'] = 'normal'
@@ -579,7 +581,7 @@ def destroy_windows(cplx):
 
 window = tk.Tk()
 style = ttk.Style()
-window.title("Matrix-service control 11.02.2026")
+window.title("Matrix-service control 12.02.2026")
 window.resizable(False,False)
 default_font = ("Tahoma", 11)
 window.option_add('*font',default_font)
