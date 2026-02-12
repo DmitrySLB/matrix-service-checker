@@ -283,7 +283,7 @@ class ServerFrame:
     def stop_service(self):
         self.change_buttons_state('disabled')
         if self.SessionSSHServer.ConnectedState:
-            if askyesno('Остановить сервис матрицы', 'Автоматические и ручные коммутации будут недоступны.\nПродолжить?'):
+            if askyesno('Остановить сервис матрицы', 'Автоматические и ручные коммутации будут недоступны.\nПродолжить?',icon='warning'):
                 self.SessionSSHServer.send_command(f'systemctl stop tonika-matrix-service',True)
         self.change_buttons_state('normal')
 
